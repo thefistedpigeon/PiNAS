@@ -59,7 +59,7 @@ def install_acl_monitor():
     password-hash file through its isolated mount namespace.
     """
     if subprocess.run(['id','-u','pinas-acl'],capture_output=True).returncode:
-        subprocess.run(['useradd','--system','--no-create-home','--shell',
+        subprocess.run(['useradd','--system','--user-group','--no-create-home','--shell',
                         '/usr/sbin/nologin','pinas-acl'],check=True,timeout=20)
     Path('/mnt/pinas').mkdir(mode=0o755,parents=True,exist_ok=True)
     target=Path('/usr/local/libexec/pinas-acl-watch')
