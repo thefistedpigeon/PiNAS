@@ -108,20 +108,55 @@ def acl_args(policy,is_directory):
             entries.append('d:u:'+name+':'+('rwx' if level=='rw' else 'r-x'))
     return ','.join(entries)
 
+def safe_target_fd(path,policy):
+    """Resolve every component relative to the trusted share using nofollow FDs.
+
+    Keep the final inode open during ACL changes, so Samba users cannot swap a
+    parent directory for a symlink between the initial check and setfacl.
+    """
+    path=pathlib.Path(path)
+    root=policy['root']
+    try:parts=path.relative_to(root).parts
+    except ValueError:return None
+    if any(part in ('.','..') or '/' in part for part in parts):return None
+    fd=None
+    try:
+        fd=os.open(root,os.O_PATH|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC)
+        if os.fstat(fd).st_dev!=policy['device']:return None
+        for part in parts:
+            nextfd=os.open(part,os.O_PATH|os.O_NOFOLLOW|os.O_CLOEXEC,dir_fd=fd)
+            os.close(fd);fd=nextfd
+            info=os.fstat(fd)
+            if info.st_dev!=policy['device'] or stat.S_ISLNK(info.st_mode):return None
+        info=os.fstat(fd)
+        if not (stat.S_ISREG(info.st_mode) or stat.S_ISDIR(info.st_mode)):return None
+        # openat holds the object rather than a mutable pathname.
+        result=fd;fd=None
+        return result
+    except OSError:return None
+    finally:
+        if fd is not None:os.close(fd)
+
 def set_permissions(path,policy):
-    if not allowed_path(path,policy):return False
-    is_dir=path.is_dir()
-    # Remove old PiNAS user grants from moved-in items; preserve ownership and
-    # any unrelated ACL principals. No chmod -R, symlink following or chown.
-    principals=','.join('u:'+name for name in policy['managed'])
-    if is_dir:principals+=','+','.join('d:u:'+name for name in policy['managed'])
-    for option,payload in (('-x',principals),('-m',acl_args(policy,is_dir))):
-        result=subprocess.run(['/usr/bin/setfacl',option,payload,str(path)],
-                              capture_output=True,text=True,timeout=15,check=False)
-        if result.returncode:
-            message('Failed to reconcile '+str(path)+': '+result.stderr.strip()[-180:])
-            return False
-    return True
+    # Existing default ACLs handle regular SMB creates without any subprocess.
+    # Moved-in content and new folders use a pinned inode to defeat TOCTOU.
+    fd=safe_target_fd(path,policy)
+    if fd is None:return False
+    try:
+        is_dir=stat.S_ISDIR(os.fstat(fd).st_mode)
+        # Revoke old PiNAS user grants; preserve owner and unrelated identities.
+        principals=','.join('u:'+name for name in policy['managed'])
+        if is_dir:principals+=','+','.join('d:u:'+name for name in policy['managed'])
+        fd_path='/proc/self/fd/'+str(fd)
+        for option,payload in (('-x',principals),('-m',acl_args(policy,is_dir))):
+            result=subprocess.run(['/usr/bin/setfacl',option,payload,fd_path],
+                                  pass_fds=(fd,),capture_output=True,text=True,timeout=15,check=False)
+            if result.returncode:
+                message('Failed to reconcile '+str(path)+': '+result.stderr.strip()[-180:])
+                return False
+        return True
+    finally:
+        os.close(fd)
 
 def is_allowed_dir(path,policy):
     if not allowed_path(path,policy):return False
