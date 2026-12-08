@@ -2,7 +2,9 @@
 
 **PiNAS** is a lightweight, browser-based network-attached storage (NAS) manager designed primarily for Raspberry Pi hardware, including the Raspberry Pi 3B/3B+. It targets Raspberry Pi OS Lite and related Debian-based Linux systems, with an emphasis on low CPU, memory and disk-I/O overhead.
 
-> **Latest official release: PiNAS v1.3.0.** Adds guided first-run disk setup, automatic private SMB home-share creation and low-overhead ACL inheritance monitoring. The withdrawn v1.4.0 get_iplayer experiment is excluded. Always keep independent backups; formatting or deleting NAS data is irreversible.
+> **Latest stable release: [PiNAS v1.3.0](https://github.com/thefistedpigeon/PiNAS/releases/tag/v1.3.0)** (8 December 2026). Guided first-run drive setup, automatic private SMB home shares and low-overhead ACL inheritance monitoring. The experimental iPlayer feature is not included. Keep independent backups; formatting or deleting NAS data is irreversible.
+
+**[Download PiNAS v1.3.0 (`pinas.py`)](https://github.com/thefistedpigeon/PiNAS/releases/download/v1.3.0/pinas.py)** · [SHA-256 checksum](https://github.com/thefistedpigeon/PiNAS/releases/download/v1.3.0/pinas.py.sha256) · [Release notes](docs/releases/v1.3.0.md)
 
 ## Features
 
@@ -95,7 +97,7 @@ A wider Settings popup with independently expandable sections, **collapsed by de
 
 ## Install
 
-Download the **standalone `pinas.py`** from the intended PiNAS branch or release onto your Raspberry Pi, then run:
+Download the official **[v1.3.0 standalone `pinas.py`](https://github.com/thefistedpigeon/PiNAS/releases/download/v1.3.0/pinas.py)** onto your Raspberry Pi, then run:
 
 ```bash
 sudo python3 pinas.py --install --lan
@@ -142,7 +144,7 @@ systemctl is-active pinas.service
 ls -lah /opt/pinas/modules/
 ```
 
-A modular build contains these seven extracted source sections:
+PiNAS v1.3.0 contains these eight extracted source sections:
 
 ```text
 /opt/pinas/
@@ -154,6 +156,7 @@ A modular build contains these seven extracted source sections:
     ├── http_api.py
     ├── privileged_helpers.py
     ├── media_server.py
+    ├── share_acl_watcher.py
     └── installer.py
 ```
 
@@ -175,6 +178,7 @@ src/pinas/
 ├── http_api.py
 ├── privileged_helpers.py
 ├── media_server.py
+├── share_acl_watcher.py
 └── installer.py
 
 tools/build_release.py
@@ -218,14 +222,13 @@ See [v1.0.1 code-quality and UI-consistency notes](docs/releases/v1.0.1.md). The
 
 ## Recent releases
 
-- **v1.1.0 (current):** [Official release notes](docs/releases/v1.1.0.md) — optional MiniDLNA Media Server, guided library setup, administrator browser uploads, on-demand per-disk file-type scans, SMART diagnostics, power controls and UI consistency.
-- **v1.0.8 (historical):** [Official release notes](docs/releases/v1.0.8.md) — update history and service health, final button consistency, and guarded Wipe Disk / Format Disk.
+- **[v1.3.0 (latest stable)](https://github.com/thefistedpigeon/PiNAS/releases/tag/v1.3.0):** [Release notes](docs/releases/v1.3.0.md) — guided out-of-box drive setup with non-destructive adoption or confirmed formatting, automatic first NAS user and private Samba home share, and a lightweight permission-inheritance watcher.
+- **[v1.2.0](https://github.com/thefistedpigeon/PiNAS/releases/tag/v1.2.0):** [Release notes](docs/releases/v1.2.0.md) — consolidated file-sharing management and the improvements introduced since v1.1.0.
+- **[v1.1.0](https://github.com/thefistedpigeon/PiNAS/releases/tag/v1.1.0):** [Release notes](docs/releases/v1.1.0.md) — optional MiniDLNA Media Server, library setup, media uploads, file-type scans and SMART diagnostics.
+- **[v1.0.8](https://github.com/thefistedpigeon/PiNAS/releases/tag/v1.0.8):** [Release notes](docs/releases/v1.0.8.md) — update history, service health, consistent buttons and guarded disk operations.
+- **v1.0.6:** [Release notes](docs/releases/v1.0.6.md) — storage recovery, disk health and browser update handling.
 
-- **v1.0.6:** [Official release notes](docs/releases/v1.0.6.md) — storage safety and recovery, Overview disk health/temperature, standardised buttons and improved automatic browser reload after an application update.
-- **v1.0.5 (development milestone):** [Storage safety and testing notes](docs/releases/v1.0.5.md).
-- **v1.0.4 (development milestone):** [Reliability and recovery notes](docs/releases/v1.0.4.md).
-
-For installable builds, use the [PiNAS GitHub Releases](https://github.com/thefistedpigeon/PiNAS/releases) page rather than a development branch.
+For production installations, use the [official PiNAS GitHub Releases](https://github.com/thefistedpigeon/PiNAS/releases) page rather than a development branch.
 
 ## v1.0.7 development milestone
 
@@ -235,8 +238,8 @@ The [v1.0.7 update history and service-health notes](docs/releases/v1.0.7.md) de
 
 See the [v1.0.8 Wipe Disk and Format Disk notes](docs/releases/v1.0.8.md) for supported actions, safety limitations, and disposable-disk testing guidance.
 
-## Current PiNAS module layout (v1.1.0)
+## Current PiNAS module layout (v1.3.0)
 
-The standalone `pinas.py` is generated from seven ordered source sections: `core.py`, `web_ui.py`, `storage_breakdown.py`, `http_api.py`, `privileged_helpers.py`, `media_server.py`, and `installer.py`. The sections execute in a shared namespace for portable deployment; changes require rebuilding with `python3 tools/build_release.py`. The `--check` command verifies the full generated output.
+The standalone `pinas.py` is generated from eight ordered source sections: `core.py`, `web_ui.py`, `storage_breakdown.py`, `http_api.py`, `privileged_helpers.py`, `media_server.py`, `share_acl_watcher.py`, and `installer.py`. The sections execute in a shared namespace for portable deployment; changes require rebuilding with `python3 tools/build_release.py`. The `--check` command verifies the full generated output.
 
 **Media Server:** MiniDLNA remains optional. Media folders live on managed, mounted PiNAS data disks; the administrator can upload media from the browser. DLNA access is separate from SMB permissions. Each disk's **File Type Scan** is started manually from Storage; Overview displays a simpler usage bar. See [v1.1.0 release notes](docs/releases/v1.1.0.md).
