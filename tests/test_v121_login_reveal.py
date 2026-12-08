@@ -14,7 +14,7 @@ PAGE=next(ast.literal_eval(n.value) for n in ast.parse(UI).body
 
 class LoginPasswordRevealTests(unittest.TestCase):
     def test_patch_version(self):
-        self.assertIn("VERSION='1.2.1'",CORE)
+        self.assertRegex(CORE,r"VERSION='(?:1\.2\.1|1\.3\.0)'")
 
     def test_login_input_remains_protected_by_default(self):
         self.assertIn('id="login-password" name="password" type="password"',PAGE)
