@@ -13,7 +13,7 @@ def iplayer_action(action,data=None):
 
 IPLAYER_HELPER = r"""#!/usr/bin/env python3
 # Root helper validates every destination; get_iplayer itself runs unprivileged.
-import fcntl,json,os,pathlib,pwd,re,shutil,subprocess,sys
+import fcntl,json,os,pathlib,pwd,re,shutil,subprocess,sys,tempfile
 BASE=pathlib.Path('/mnt/pinas')
 CONF=pathlib.Path('/etc/minidlna.conf')
 PROFILE=pathlib.Path('/var/lib/pinas-iplayer')
@@ -68,7 +68,18 @@ def status():
                       'version':version,'libraries':roots,'ready':bool(exe and tool('ffmpeg') and roots)}))
 def as_user(cmd,timeout):
     if pwd.getpwnam('pinas-iplayer').pw_uid==0:raise ValueError('Invalid downloader account')
-    p=run(['/usr/sbin/runuser','-u','pinas-iplayer','--',*cmd],timeout)
+    argv=['/usr/sbin/runuser','-u','pinas-iplayer','--',*cmd]
+    if timeout>3600:
+        # Multi-hour downloads must never buffer stdout/stderr in Pi memory.
+        with tempfile.TemporaryFile(mode='w+t',encoding='utf-8') as log:
+            p=subprocess.run(argv,stdout=log,stderr=subprocess.STDOUT,
+                             timeout=timeout,env=ENV,check=False)
+            end=log.tell()
+            log.seek(max(0,end-1024))
+            tail=log.read()[-1024:]
+        if p.returncode:raise RuntimeError((tail or 'Download failed')[-550:])
+        return ''
+    p=run(argv,timeout)
     if p.returncode:raise RuntimeError((p.stderr or p.stdout or 'get_iplayer failed')[-550:])
     return p.stdout
 def search(data):
