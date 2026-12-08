@@ -31,6 +31,8 @@ def expand_modules(target):
     )
     for name,source,allowed in specifications:
         install_privileged_helper(name,source,allowed)
+    # Remove only known obsolete iPlayer beta helpers after returning to v1.3.
+    retire_experimental_iplayer(target)
     # Both initial installs and Web UI --extract-modules upgrades refresh the
     # event-only ACL watcher without granting its service account sudo access.
     install_acl_monitor()
@@ -50,6 +52,37 @@ def expand_modules(target):
         subprocess.run(['systemctl','daemon-reload'],check=True,timeout=20)
         subprocess.run(['systemctl','enable','--now','pinas-hostname.timer'],check=True,timeout=25)
         subprocess.run(['systemctl','start','pinas-hostname.service'],check=True,timeout=25)
+
+
+def retire_experimental_iplayer(target,helper_root=None,sudo_root=None):
+    """Remove only recognised, retired PiNAS v1.4.0 iPlayer integration files.
+
+    Never remove user media, system packages, or unrecognised local files.
+    The separate nologin account and its application-data folder are retained
+    if present so any manually saved downloads or preferences are preserved.
+    """
+    helper_root=Path('/usr/local/libexec') if helper_root is None else Path(helper_root)
+    sudo_root=Path('/etc/sudoers.d') if sudo_root is None else Path(sudo_root)
+    old_module=target/'modules/iplayer.py'
+    expected_prefix='"""Optional, on-demand get_iplayer integration; no background daemon."""'
+    expected_header='#!/usr/bin/env python3\n# Root helper validates every destination; get_iplayer itself runs unprivileged.'
+    commands=('status','install','refresh','search','download')
+    expected_rule='pinas ALL=(root) NOPASSWD: '+', '.join(
+        '/usr/local/libexec/pinas-iplayer '+command for command in commands)
+    rules=sudo_root/'pinas-iplayer'
+    helper=helper_root/'pinas-iplayer'
+    # Remove any known sudo privilege before removing the helper it invokes.
+    # If someone customised the rule/helper, do not assume they are ours.
+    for path,expected,exact in (
+        (rules,expected_rule,True),
+        (helper,expected_header,False),
+        (old_module,expected_prefix,False),
+    ):
+        if path.is_symlink() or not path.is_file():continue
+        content=path.read_text(encoding='utf-8')
+        recognised=(content.strip()==expected if exact else content.startswith(expected))
+        if recognised:path.unlink()
+        else:print('Warning: retired iPlayer file was customised; left untouched: '+str(path),file=sys.stderr)
 
 
 def install_acl_monitor():
