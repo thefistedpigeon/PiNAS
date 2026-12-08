@@ -125,7 +125,9 @@ class ACLWatcherTests(unittest.TestCase):
                        "os.scandir","follow_symlinks=False","os.path.ismount(path)",
                        "if count+len(stack)>=limit:break","if not path.is_relative_to(policy['root'])",
                        "if not mask&(IN_CREATE|IN_MOVED_TO)",
-                       "New files inherit default POSIX ACLs without subprocesses"):
+                       "New files inherit default POSIX ACLs without subprocesses",
+                       "os.open(part,os.O_PATH|os.O_NOFOLLOW|os.O_CLOEXEC,dir_fd=fd)",
+                       "pass_fds=(fd,)", "'/proc/self/fd/'+str(fd)"):
             self.assertIn(needle,HELPER)
         self.assertNotIn("os.chmod(",HELPER.split("def set_permissions",1)[1].split("def is_allowed_dir",1)[0])
         self.assertNotIn("'--recursive'",HELPER)
@@ -154,6 +156,30 @@ class ACLWatcherTests(unittest.TestCase):
             self.assertFalse(ns['allowed_path'](bad,policy))
             self.assertFalse(ns['allowed_path'](root.parent/'outside',policy))
             self.assertFalse(ns['allowed_path'](target,{**policy,'device':-1}))
+
+    def test_acl_changes_pin_inodes_and_reject_symlink_ancestors(self):
+        ns=self.namespace()
+        with tempfile.TemporaryDirectory() as folder:
+            root=pathlib.Path(folder)
+            safe=root/'folder';safe.mkdir()
+            file=safe/'owned.txt';file.write_text('data')
+            dangerous=root/'link';dangerous.symlink_to(safe,target_is_directory=True)
+            policy={'root':root,'device':root.stat().st_dev,
+                    'grants':{'alice':'rw'},'managed':['alice','nobody']}
+            fd=ns['safe_target_fd'](file,policy)
+            self.assertIsInstance(fd,int)
+            self.assertEqual(os.fstat(fd).st_ino,file.stat().st_ino)
+            os.close(fd)
+            self.assertIsNone(ns['safe_target_fd'](dangerous/'owned.txt',policy))
+            calls=[]
+            with patch.object(ns['subprocess'],'run',side_effect=lambda *args,**kwargs:
+                              calls.append((args,kwargs)) or
+                              subprocess.CompletedProcess(args[0],0,'','')):
+                self.assertTrue(ns['set_permissions'](file,policy))
+            self.assertEqual(len(calls),2)
+            self.assertTrue(all('/proc/self/fd/' in call[0][0][-1] for call in calls))
+            self.assertTrue(all(len(call[1]['pass_fds'])==1 for call in calls))
+            self.assertEqual(file.read_text(),'data')
 
     def test_watches_only_bounded_directories(self):
         ns=self.namespace()
