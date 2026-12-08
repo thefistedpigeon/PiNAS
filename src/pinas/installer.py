@@ -31,6 +31,11 @@ def expand_modules(target):
     )
     for name,source,allowed in specifications:
         install_privileged_helper(name,source,allowed)
+    # Optional iPlayer support is dormant until explicitly installed in the UI.
+    # This account has no sudo access, password or interactive shell.
+    install_iplayer_account()
+    install_privileged_helper('pinas-iplayer',IPLAYER_HELPER,
+                              ["status","install","refresh","search","download"])
     # Both initial installs and Web UI --extract-modules upgrades refresh the
     # event-only ACL watcher without granting its service account sudo access.
     install_acl_monitor()
@@ -51,6 +56,26 @@ def expand_modules(target):
         subprocess.run(['systemctl','enable','--now','pinas-hostname.timer'],check=True,timeout=25)
         subprocess.run(['systemctl','start','pinas-hostname.service'],check=True,timeout=25)
 
+
+
+def install_iplayer_account():
+    """Provision only a restricted recording identity, not get_iplayer itself."""
+    import pwd,grp
+    if subprocess.run(['id','-u','pinas-iplayer'],capture_output=True).returncode:
+        subprocess.run(['useradd','--system','--user-group','--no-create-home',
+                        '--home-dir','/var/lib/pinas-iplayer',
+                        '--shell','/usr/sbin/nologin','pinas-iplayer'],
+                       check=True,timeout=20)
+    identity=pwd.getpwnam('pinas-iplayer')
+    group=grp.getgrnam('pinas-iplayer')
+    if (identity.pw_uid==0 or identity.pw_uid>=1000 or
+        identity.pw_gid!=group.gr_gid or
+        identity.pw_shell not in ('/usr/sbin/nologin','/sbin/nologin') or
+        identity.pw_dir!='/var/lib/pinas-iplayer'):
+        raise RuntimeError('Unexpected existing pinas-iplayer service account; refusing install')
+    home=Path('/var/lib/pinas-iplayer')
+    home.mkdir(mode=0o700,parents=True,exist_ok=True)
+    os.chown(home,identity.pw_uid,identity.pw_gid);os.chmod(home,0o700)
 
 def install_acl_monitor():
     """Install a low-priority, no-login account for event-driven ACL inheritance.
