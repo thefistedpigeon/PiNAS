@@ -102,6 +102,14 @@ class Handler(BaseHTTPRequestHandler):
                 if mime not in ('image/jpeg','image/png','image/webp'):raise ValueError()
             except (ValueError,IndexError):self.json({'error':'Invalid image'},500);return
             self.send_headers(kind=mime);self.wfile.write(payload);return
+        if path=='/api/iplayer':
+            _,session=self.session()
+            if not session or session.get('role')!='admin':
+                self.json({'error':'Administrator access required'},403);return
+            try:self.json(iplayer_action('status'))
+            except (OSError,ValueError,RuntimeError,subprocess.TimeoutExpired) as exc:
+                self.json({'error':str(exc)},503)
+            return
         if path=='/api/media-server':
             _,session=self.session()
             if not session or session.get('role')!='admin':
@@ -158,7 +166,7 @@ class Handler(BaseHTTPRequestHandler):
         self.json({'setup':setup,'authenticated':bool(s),'csrf':s['csrf'] if s else '', 'role':s.get('role','admin') if s else '', 'username':s.get('username','') if s else '', 'display_name':((cfg.get('nas_display_names',{}).get(s.get('username',''),s.get('username','')) if isinstance(cfg.get('nas_display_names',{}),dict) else s.get('username','')) if s and s.get('role')=='user' else (admin_record(cfg,s.get('username','')) or {}).get('display_name','') if s else ''), 'settings':safe,'hardware':hardware() if s and s.get('role')=='admin' else {'model':read('/proc/device-tree/model').replace('\x00','') or 'Raspberry Pi','suggested_hostname':suggested_hostname(read('/proc/device-tree/model').replace('\x00',''))},'cpu':cpu_history(cfg.get('cpu_history',10)) if s and s.get('role')=='admin' else {}})
     def do_POST(self):
         path=urlparse(self.path).path
-        if path not in ('/api/pinas-upgrade','/api/reset-smb','/api/edit-share','/api/repair-share','/api/media-breakdown','/api/power','/api/delete-share','/api/migrate-share','/api/setup','/api/login','/api/logout','/api/settings','/api/background','/api/nas-users','/api/admin-users','/api/edit-user','/api/nas-shares','/api/storage','/api/disk-destructive','/api/files','/api/user-preferences','/api/updates','/api/media-server','/api/media-upload','/api/config-backup','/api/config-restore','/api/session-touch','/api/remove-user','/api/delete-folder'):self.json({'error':'Not found'},404);return
+        if path not in ('/api/pinas-upgrade','/api/reset-smb','/api/edit-share','/api/repair-share','/api/media-breakdown','/api/power','/api/delete-share','/api/migrate-share','/api/setup','/api/login','/api/logout','/api/settings','/api/background','/api/nas-users','/api/admin-users','/api/edit-user','/api/nas-shares','/api/storage','/api/disk-destructive','/api/files','/api/user-preferences','/api/updates','/api/media-server','/api/iplayer','/api/media-upload','/api/config-backup','/api/config-restore','/api/session-touch','/api/remove-user','/api/delete-folder'):self.json({'error':'Not found'},404);return
         if int(self.headers.get('Content-Length','0'))>6*1024*1024:self.json({'error':'Request too large'},413);return
         try: data=json.loads(self.rfile.read(int(self.headers.get('Content-Length','0'))))
         except (ValueError,TypeError):self.json({'error':'Invalid JSON'},400);return
@@ -237,6 +245,36 @@ class Handler(BaseHTTPRequestHandler):
             except (RuntimeError,OSError,ValueError,subprocess.TimeoutExpired) as exc:
                 self.json({'error':str(exc)},400)
             return
+        if path=='/api/iplayer':
+            if s.get('role')!='admin':
+                self.json({'error':'Administrator access required'},403);return
+            action=data.get('action')
+            if action not in ('install','refresh','search','download'):
+                self.json({'error':'Unsupported iPlayer operation'},400);return
+            if action=='install':
+                password=data.get('admin_password')
+                if not isinstance(password,str) or not verify(password,(admin_record(cfg,s['username']) or {}).get('password','')):
+                    time.sleep(.35);self.json({'error':'Administrator password is incorrect'},403);return
+            if action=='download':
+                pid=data.get('pid');kind=data.get('kind');library=data.get('library')
+                if (data.get('consent') is not True or not isinstance(pid,str) or
+                    not re.fullmatch(r'[a-z0-9]{8}',pid) or kind not in ('films','shows') or
+                    not isinstance(library,str) or len(library)>220):
+                    self.json({'error':'Select a programme, destination and confirm licence/usage requirements'},400);return
+            if action=='search':
+                query=data.get('query')
+                if not isinstance(query,str) or not 2<=len(query.strip())<=80:
+                    self.json({'error':'Enter a programme title of 2–80 characters'},400);return
+            try:
+                if action=='search':
+                    self.json(iplayer_action('search',{'query':query}));return
+                if action=='download':
+                    job=start_job(token,'iplayer-download',iplayer_action,'download',
+                                  {'pid':pid,'kind':kind,'library':library})
+                    self.json(job);return
+                self.json(start_job(token,'iplayer-'+action,iplayer_action,action));return
+            except (OSError,ValueError,RuntimeError,subprocess.TimeoutExpired) as exc:
+                self.json({'error':str(exc)},503);return
         if path=='/api/media-server':
             action=data.get('action')
             if action not in ('install','save','start','stop','restart','rescan','grant','rebuild','setup-library'):
