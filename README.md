@@ -2,7 +2,7 @@
 
 **PiNAS** is a lightweight, browser-based network-attached storage (NAS) manager designed primarily for Raspberry Pi hardware, including the Raspberry Pi 3B/3B+. It targets Raspberry Pi OS Lite and related Debian-based Linux systems, with an emphasis on low CPU, memory and disk-I/O overhead.
 
-> **Current release: PiNAS v1.2.1 (release candidate).** This small login-quality update adds an accessible eye button to show or hide password input without changing the authentication flow. All v1.2.0 storage, sharing, media, update and security functions remain intact. Maintain independent backups; Delete Folder is irreversible.
+> **Current source on `main`: PiNAS v1.2.1. Latest published GitHub Release: v1.2.0.** The v1.2.1 source adds an accessible eye button to show or hide the login password without changing authentication. The existing storage, sharing, media, update and security functionality is retained. Maintain independent backups; Delete Folder is irreversible.
 
 ## Features
 
@@ -11,6 +11,11 @@
 - **Source Code Pro (Adobe)** is self-hosted for CLI-style output, code/log blocks and configuration path lists (regular and bold).
 - The fonts are embedded in the standalone Python distribution, served locally by PiNAS and cached by the browser. No client font installation or internet connection is required.
 - Licences are retained under `assets/fonts/` (Apache 2.0 for Clear Sans; SIL Open Font License 1.1 for Source Code Pro).
+
+### Visual style and iconography
+- All new PiNAS buttons and icons should use the [**andrsrxn / Andrés Raxón SVG collection on Iconify**](https://icon-sets.iconify.design/andrsrxn/) as their preferred source. Existing user-selected SVGs are retained unless explicitly changed.
+- Prefer a few locally embedded, `currentColor` SVGs over a large icon framework or runtime CDN, preserving the lightweight offline NAS experience. The icon collection is MIT-licensed; retain required upstream attribution and licence notices.
+- See [PiNAS Visual Standards](docs/visual-standards.md) for font usage, icon conventions, accessibility, theming and licensing guidance.
 
 
 ### Overview
