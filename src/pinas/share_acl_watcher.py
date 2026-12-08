@@ -109,11 +109,11 @@ def acl_args(policy,is_directory):
     return ','.join(entries)
 
 def safe_target_fd(path,policy):
-    """Resolve every component relative to the trusted share using nofollow FDs.
+    '''Resolve each component relative to the trusted share using nofollow FDs.
 
     Keep the final inode open during ACL changes, so Samba users cannot swap a
     parent directory for a symlink between the initial check and setfacl.
-    """
+    '''
     path=pathlib.Path(path)
     root=policy['root']
     try:parts=path.relative_to(root).parts
