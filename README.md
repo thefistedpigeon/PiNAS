@@ -2,7 +2,7 @@
 
 **PiNAS** is a lightweight, browser-based network-attached storage (NAS) manager designed primarily for Raspberry Pi hardware, including the Raspberry Pi 3B/3B+. It targets Raspberry Pi OS Lite and related Debian-based Linux systems, with an emphasis on low CPU, memory and disk-I/O overhead.
 
-> **Development candidate: PiNAS v1.3.0.** This release introduces guided first-run disk setup and private SMB share creation, plus a low-overhead ACL inheritance monitor. The currently published GitHub Release remains v1.2.0. Keep independent backups and test disk formatting with disposable hardware before relying on this build.
+> **Latest official release: PiNAS v1.3.0.** Adds guided first-run disk setup, automatic private SMB home-share creation and low-overhead ACL inheritance monitoring. The withdrawn v1.4.0 get_iplayer experiment is excluded. Always keep independent backups; formatting or deleting NAS data is irreversible.
 
 ## Features
 
