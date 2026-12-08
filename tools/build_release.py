@@ -9,7 +9,7 @@ import sys
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 FONT_FILES=('ClearSans-Regular.woff','ClearSans-Medium.woff','ClearSans-Bold.woff',
             'SourceCodePro-Regular.woff2','SourceCodePro-Bold.woff2')
-NAMES=('core.py','web_ui.py','storage_breakdown.py','http_api.py','privileged_helpers.py','media_server.py','installer.py')
+NAMES=('core.py','web_ui.py','storage_breakdown.py','http_api.py','privileged_helpers.py','media_server.py','share_acl_watcher.py','installer.py')
 def build():
     parts={name:(ROOT/'src'/'pinas'/name).read_text(encoding='utf-8') for name in NAMES}
     version=re.search(r"^VERSION='([^']+)'",parts['core.py'],re.M)
