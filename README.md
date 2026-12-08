@@ -2,7 +2,7 @@
 
 **PiNAS** is a lightweight, browser-based network-attached storage (NAS) manager designed primarily for Raspberry Pi hardware, including the Raspberry Pi 3B/3B+. It targets Raspberry Pi OS Lite and related Debian-based Linux systems, with an emphasis on low CPU, memory and disk-I/O overhead.
 
-> **Current release: PiNAS v1.2.1 (release candidate).** This small login-quality update adds an accessible eye button to show or hide password input without changing the authentication flow. All v1.2.0 storage, sharing, media, update and security functions remain intact. Maintain independent backups; Delete Folder is irreversible.
+> **Development candidate: PiNAS v1.3.0.** This release introduces guided first-run disk setup and private SMB share creation, plus a low-overhead ACL inheritance monitor. The currently published GitHub Release remains v1.2.0. Keep independent backups and test disk formatting with disposable hardware before relying on this build.
 
 ## Features
 
@@ -31,6 +31,12 @@
 ### Sessions
 - Login and first-run administrator setup include a small **Show password / Hide password** eye button inside the password field. It works with keyboard and touch controls, uses both light and dark theme tokens, and does not alter the submitted password or authentication process.
 - Session idle timeouts follow the selected 5/10/15/30/60-minute setting. Automatic polling does not extend sessions; genuine browser activity renews them, and the WebUI returns to the login screen on expiry.
+
+### First-run NAS setup
+- After administrator setup and login, PiNAS automatically offers a guided setup if a safe data disk is detected and no NAS shares or NAS users exist. Existing configured storage skips straight to first-user creation.
+- **Adopt without formatting** preserves a compatible existing filesystem and its files and creates a persistent UUID-based mount. **Erase and configure** requires explicit confirmation and re-authentication, formats the selected whole disk as ext4, XFS or Btrfs, and then mounts it automatically. PiNAS never selects system/boot disks for these operations.
+- After mounting, PiNAS creates a first NAS user with a private SMB folder, Samba account and Linux ACLs using the existing hardened share helpers. The wizard can be postponed without changing files or configuration.
+- An isolated **pinas-acl** nologin service monitors new/moved files and folders using bounded Linux inotify watches; normal SMB writes inherit default POSIX ACLs without extra processes. No whole-drive scheduled scans. Legacy or large external imports can still use **Repair Access**.
 
 ### Storage and RAID
 - **v1.0.8:** Wipe Disk and Format Disk require an explicit Yes checkbox, administrator password, and independent protected-disk validation. Wipe removes signatures, not securely erased data. Format creates an ext4/XFS/Btrfs filesystem directly on the whole drive. Do not use on active NAS storage.
