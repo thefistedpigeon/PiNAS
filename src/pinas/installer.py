@@ -31,6 +31,11 @@ def expand_modules(target):
     )
     for name,source,allowed in specifications:
         install_privileged_helper(name,source,allowed)
+    # Remove only known obsolete iPlayer beta helpers after returning to v1.3.
+    retire_experimental_iplayer(target)
+    # Both initial installs and Web UI --extract-modules upgrades refresh the
+    # event-only ACL watcher without granting its service account sudo access.
+    install_acl_monitor()
     # The hostname listener is a root-owned systemd helper (not in sudoers).
     # Existing GUI installations need the new TLS-aware version as well.
     hostname_helper=Path('/usr/local/libexec/pinas-apply-hostname')
@@ -47,6 +52,109 @@ def expand_modules(target):
         subprocess.run(['systemctl','daemon-reload'],check=True,timeout=20)
         subprocess.run(['systemctl','enable','--now','pinas-hostname.timer'],check=True,timeout=25)
         subprocess.run(['systemctl','start','pinas-hostname.service'],check=True,timeout=25)
+
+
+def retire_experimental_iplayer(target,helper_root=None,sudo_root=None):
+    """Remove only recognised, retired PiNAS v1.4.0 iPlayer integration files.
+
+    Never remove user media, system packages, or unrecognised local files.
+    The separate nologin account and its application-data folder are retained
+    if present so any manually saved downloads or preferences are preserved.
+    """
+    helper_root=Path('/usr/local/libexec') if helper_root is None else Path(helper_root)
+    sudo_root=Path('/etc/sudoers.d') if sudo_root is None else Path(sudo_root)
+    old_module=target/'modules/iplayer.py'
+    expected_prefix='"""Optional, on-demand get_iplayer integration; no background daemon."""'
+    expected_header='#!/usr/bin/env python3\n# Root helper validates every destination; get_iplayer itself runs unprivileged.'
+    commands=('status','install','refresh','search','download')
+    expected_rule='pinas ALL=(root) NOPASSWD: '+', '.join(
+        '/usr/local/libexec/pinas-iplayer '+command for command in commands)
+    rules=sudo_root/'pinas-iplayer'
+    helper=helper_root/'pinas-iplayer'
+    # Remove any known sudo privilege before removing the helper it invokes.
+    # If someone customised the rule/helper, do not assume they are ours.
+    for path,expected,exact in (
+        (rules,expected_rule,True),
+        (helper,expected_header,False),
+        (old_module,expected_prefix,False),
+    ):
+        if path.is_symlink() or not path.is_file():continue
+        content=path.read_text(encoding='utf-8')
+        recognised=(content.strip()==expected if exact else content.startswith(expected))
+        if recognised:path.unlink()
+        else:print('Warning: retired iPlayer file was customised; left untouched: '+str(path),file=sys.stderr)
+
+
+def install_acl_monitor():
+    """Install a low-priority, no-login account for event-driven ACL inheritance.
+
+    This unit never gains sudo privileges and cannot read PiNAS's administrator
+    password-hash file through its isolated mount namespace.
+    """
+    if subprocess.run(['id','-u','pinas-acl'],capture_output=True).returncode:
+        subprocess.run(['useradd','--system','--user-group','--no-create-home','--shell',
+                        '/usr/sbin/nologin','pinas-acl'],check=True,timeout=20)
+    import pwd,grp
+    record=pwd.getpwnam('pinas-acl')
+    group=grp.getgrnam('pinas-acl')
+    if (record.pw_uid==0 or record.pw_uid>=1000 or record.pw_gid!=group.gr_gid
+        or record.pw_shell not in ('/usr/sbin/nologin','/sbin/nologin')):
+        raise RuntimeError('Refusing to grant capabilities to an unexpected pinas-acl account')
+    Path('/mnt/pinas').mkdir(mode=0o755,parents=True,exist_ok=True)
+    target=Path('/usr/local/libexec/pinas-acl-watch')
+    target.parent.mkdir(mode=0o755,parents=True,exist_ok=True)
+    temp=target.with_name('.pinas-acl-watch-'+secrets.token_hex(6))
+    try:
+        temp.write_text(ACL_WATCHER_HELPER,encoding='utf-8')
+        compile(ACL_WATCHER_HELPER,str(temp),'exec')
+        os.chown(temp,0,0);os.chmod(temp,0o755)
+        os.replace(temp,target)
+    finally:
+        temp.unlink(missing_ok=True)
+    unit=Path('/etc/systemd/system/pinas-acl-watch.service')
+    unit.write_text("""[Unit]
+Description=PiNAS low-overhead share ACL inheritance watcher
+After=local-fs.target
+[Service]
+Type=simple
+User=pinas-acl
+Group=pinas-acl
+ExecStart=/usr/bin/python3 /usr/local/libexec/pinas-acl-watch
+Restart=on-failure
+RestartSec=15
+NoNewPrivileges=true
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_FOWNER
+AmbientCapabilities=CAP_DAC_READ_SEARCH CAP_FOWNER
+ProtectSystem=strict
+ReadWritePaths=/mnt/pinas
+InaccessiblePaths=-/var/lib/pinas/config.json
+ProtectHome=true
+PrivateDevices=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryMax=96M
+CPUQuota=10%
+Nice=15
+IOSchedulingClass=idle
+UMask=0077
+[Install]
+WantedBy=multi-user.target
+""")
+    os.chown(unit,0,0);os.chmod(unit,0o644)
+    subprocess.run(['systemctl','daemon-reload'],check=True,timeout=20)
+    subprocess.run(['systemctl','enable','pinas-acl-watch.service'],check=True,timeout=20)
+    # ACL default inheritance works without the optional watcher. A service
+    # startup failure must not make a PiNAS upgrade or first install unusable.
+    result=subprocess.run(['systemctl','restart','pinas-acl-watch.service'],
+                          capture_output=True,text=True,timeout=30)
+    if result.returncode:
+        print('Warning: PiNAS ACL watcher did not start; use Repair Access for '
+              'externally moved content. '+result.stderr.strip()[-180:],file=sys.stderr)
 
 def install_privileged_helper(name, source, allowed_commands):
     """Install a root-owned helper with a validated, narrowly scoped sudoers rule."""
