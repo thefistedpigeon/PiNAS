@@ -69,7 +69,7 @@ def share_policy(item,accounts):
     access=item.get('access')
     if type(public)!=bool or type(write)!=bool or not isinstance(access,dict):return None
     if public:
-        if access or (write and not public):return None
+        if access:return None
         grants={'nobody':'rw' if write else 'ro'}
     else:
         if not access or len(access)>64 or not set(access).issubset(accounts) or any(p not in ('ro','rw') for p in access.values()):return None
@@ -138,8 +138,12 @@ def scan_tree(path,policy,limit):
         yield here
         try:
             with os.scandir(here) as entries:
-                stack.extend(pathlib.Path(e.path) for e in entries
-                             if e.is_dir(follow_symlinks=False))
+                for entry in entries:
+                    # Bound both inotify watches and traversal memory, even
+                    # when a folder contains millions of subdirectories.
+                    if count+len(stack)>=limit:break
+                    if entry.is_dir(follow_symlinks=False):
+                        stack.append(pathlib.Path(entry.path))
         except OSError:pass
 
 class ACLMonitor:
