@@ -193,9 +193,14 @@ class ACLMonitor:
             libc.inotify_rm_watch(self.fd,wd)
         self.watches.clear()
         policies=load_policies()
+        # Reserve one watcher for each managed share root before recursively
+        # allocating the rest. One deep share must not starve other shares.
         for policy in policies:
+            self.watch(policy['path'],policy)
+        for policy in policies:
+            if len(self.watches)>=MAX_WATCHES:break
             for directory in scan_tree(policy['path'],policy,MAX_WATCHES-len(self.watches)):
-                self.watch(directory,policy)
+                if directory!=policy['path']:self.watch(directory,policy)
                 if len(self.watches)>=MAX_WATCHES:break
         if len(self.watches)>=MAX_WATCHES:
             message('Watch limit reached; default ACL inheritance remains active. Use Repair Access after large bulk imports.')
