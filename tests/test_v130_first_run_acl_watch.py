@@ -127,7 +127,7 @@ class ACLWatcherTests(unittest.TestCase):
                        "if not mask&(IN_CREATE|IN_MOVED_TO)",
                        "New files inherit default POSIX ACLs without subprocesses"):
             self.assertIn(needle,HELPER)
-        self.assertNotIn("chmod -R",HELPER.split("def set_permissions",1)[1].split("def is_allowed_dir",1)[0])
+        self.assertNotIn("os.chmod(",HELPER.split("def set_permissions",1)[1].split("def is_allowed_dir",1)[0])
         self.assertNotIn("'--recursive'",HELPER)
         self.assertNotIn("time.sleep(",HELPER)
 
