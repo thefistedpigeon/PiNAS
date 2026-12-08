@@ -69,7 +69,7 @@ class GuidedSetupTests(unittest.TestCase):
         self.assertIn("if path=='/api/storage':",API)
         self.assertIn("fresh=hardware_discovery()",API)
         self.assertIn("if path=='/api/disk-destructive':",API)
-        self.assertIn("confirm:'WIPE' if action=='wipe' else 'FORMAT'",API)
+        self.assertIn("'confirm':'WIPE' if action=='wipe' else 'FORMAT'",API)
 
     def test_first_nas_user_must_have_private_samba_home(self):
         self.assertIn("function openNasUserWizard({onboarding=false}={}){",PAGE)
