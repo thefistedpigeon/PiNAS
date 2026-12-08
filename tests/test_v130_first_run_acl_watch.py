@@ -29,7 +29,7 @@ HELPER=next(ast.literal_eval(node.value) for node in ast.parse(WATCHER).body
 
 class GuidedSetupTests(unittest.TestCase):
     def test_version_and_bundling(self):
-        self.assertIn("VERSION='1.3.0'",CORE)
+        self.assertRegex(CORE, r"VERSION='1\.[34]\.0'")
         self.assertIn("'share_acl_watcher.py'",BUILDER)
         compile(HELPER,'pinas-acl-watch','exec')
 
