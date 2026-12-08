@@ -849,6 +849,86 @@ function confirmDestructiveDisk(d,action){
   password.focus();
  });
 }
+
+let firstRunSetupPrompted=false;
+const firstRunSetupKey=()=>['pinas-first-run',info.hostname||'pinas',username||'admin'].join(':');
+const eligibleFirstRunDisks=()=>disks().filter(d=>!d.read_only&&d.type==='disk'&&Number(d.size)>0);
+const adoptableFirstRunVolumes=d=>(d?.volumes||[]).filter(v=>['ext4','xfs','btrfs'].includes(v.fs)&&v.uuid&&!v.read_only&&!v.persistent&&!(v.mounts||[]).length);
+async function reloadNasHardware(){
+ const response=await fetch('/api/state',{cache:'no-store'}),updated=await response.json();
+ if(!response.ok||!updated.authenticated)throw Error(updated.error||'Unable to refresh NAS status');
+ info=updated.hardware||info;
+ return info;
+}
+function maybeBeginFirstRunSetup(){
+ if(role!=='admin'||firstRunSetupPrompted||page!=='Overview'||(info.shares||[]).length||Number(info.nas_users||0)>0)return;
+ if(sessionStorage.getItem(firstRunSetupKey())==='later')return;
+ firstRunSetupPrompted=true;
+ if(!storageReady()&&eligibleFirstRunDisks().length)openFirstRunStorageWizard();
+ else if(storageReady())openNasUserWizard({onboarding:true});
+}
+function showFirstRunComplete(name){
+ const overlay=document.createElement('div');overlay.className='modal-overlay';
+ overlay.innerHTML=`<section class="card settings-modal onboarding-modal" role="dialog" aria-modal="true" aria-labelledby="first-run-ready-title"><div class="modal-heading"><h2 id="first-run-ready-title">Your NAS is ready</h2></div><p>Your private SMB share <strong>${esc(name)}</strong> is configured. You can now upload files from the network or the PiNAS file explorer.</p><p class="hint">Connect using your new NAS username and password. Your files are stored in pinas-shares/${esc(name)} on the selected disk.</p><div class="modal-actions"><button type="button" class="btn outline" id="first-run-finish">Finish</button><button type="button" class="btn" id="first-run-shares">View shares</button></div></section>`;
+ document.body.append(overlay);
+ const done=()=>overlay.remove();
+ overlay.querySelector('#first-run-finish').onclick=done;
+ overlay.querySelector('#first-run-shares').onclick=()=>{done();page='Shares';render()};
+ overlay.querySelector('#first-run-shares').focus();
+}
+function openFirstRunStorageWizard(){
+ const candidates=eligibleFirstRunDisks();if(!candidates.length){page='Storage';render();return}
+ const overlay=document.createElement('div');overlay.className='modal-overlay';
+ overlay.innerHTML=`<section class="card settings-modal onboarding-modal" role="dialog" aria-modal="true" aria-labelledby="first-run-title"><div class="modal-heading"><h2 id="first-run-title">Step 1 of 2 · Set up your NAS drive</h2><button class="icon-btn" type="button" id="first-run-close" aria-label="Close">${CANCEL_ICON}</button></div><div class="settings-scroll"><p>PiNAS detected ${candidates.length===1?'a data disk':'data disks'}. Choose a drive to use for NAS storage. Your Raspberry Pi system disk is excluded.</p><label class="field">NAS drive<select id="first-run-disk">${candidates.map(d=>`<option value="${esc(d.path)}">${esc(d.model||d.name)} · ${size(d.size)} · ${esc(d.path)}</option>`).join('')}</select></label><div class="onboarding-choice card"><h3>Keep existing files</h3><p>Adopt an existing compatible filesystem without formatting. PiNAS adds a persistent UUID-based mount.</p><label class="field">Existing filesystem<select id="first-run-volume"></select></label><button class="btn outline button-with-icon" type="button" id="first-run-adopt">${DISK_ACTION_ICONS.mount}<span>Adopt without data loss</span></button></div><div class="onboarding-choice card"><h3>Start with a clean NAS drive</h3><p class="danger"><strong>All data and partitions on the selected disk will be lost.</strong> This is not a secure overwrite.</p><p>Choose ext4, XFS or Btrfs at confirmation. PiNAS formats the selected whole disk and then persistently mounts it.</p><button class="btn danger button-with-icon" type="button" id="first-run-format">${DISK_ACTION_ICONS.format}<span>Erase and configure</span></button></div><p id="first-run-message" role="status" aria-live="polite"></p></div><div class="modal-actions"><button class="btn outline" type="button" id="first-run-later">Set up later</button></div></section>`;
+ document.body.append(overlay);
+ const diskSelect=overlay.querySelector('#first-run-disk'),volumeSelect=overlay.querySelector('#first-run-volume'),msg=overlay.querySelector('#first-run-message'),adopt=overlay.querySelector('#first-run-adopt'),format=overlay.querySelector('#first-run-format');
+ const selectedDisk=()=>eligibleFirstRunDisks().find(d=>d.path===diskSelect.value);
+ const updateOptions=()=>{
+  const d=selectedDisk(),eligible=adoptableFirstRunVolumes(d);
+  volumeSelect.innerHTML=eligible.length?eligible.map(v=>`<option value="${esc(v.path)}">${esc(v.fs.toUpperCase())} · ${esc(v.name)}</option>`).join(''):'<option value="">No compatible unmounted filesystem found</option>';
+  adopt.disabled=!eligible.length;
+  format.disabled=!d;
+ };
+ diskSelect.onchange=updateOptions;updateOptions();
+ const close=()=>overlay.remove();
+ const later=()=>{sessionStorage.setItem(firstRunSetupKey(),'later');close();page='Storage';render()};
+ overlay.querySelector('#first-run-close').onclick=later;
+ overlay.querySelector('#first-run-later').onclick=later;
+ const finish=async()=>{
+  await reloadNasHardware();
+  if(!storageReady())throw Error('Storage configuration did not complete. Check Storage before continuing.');
+  close();render();openNasUserWizard({onboarding:true});
+ };
+ adopt.onclick=async()=>{
+  const device=volumeSelect.value;if(!device)return;
+  const password=await fileTextDialog({title:'Adopt existing filesystem',label:'Administrator password',description:'No formatting or wiping will occur. PiNAS adds a persistent mount for this filesystem and preserves its files.',confirmLabel:'Adopt drive',password:true});
+  if(password===null)return;
+  adopt.disabled=true;format.disabled=true;msg.textContent='Adopting storage without formatting…';
+  try{await post('/api/storage',{device,admin_password:password});await finish()}
+  catch(error){msg.textContent='Adoption failed: '+error.message}
+  finally{updateOptions()}
+ };
+ format.onclick=async()=>{
+  const d=selectedDisk();if(!d)return;
+  const approval=await confirmDestructiveDisk(d,'format');if(!approval)return;
+  format.disabled=true;adopt.disabled=true;diskSelect.disabled=true;
+  msg.textContent='Formatting selected disk. Do not disconnect it…';
+  let formatted=false;
+  try{
+   await post('/api/disk-destructive',{action:'format',device:d.path,expected_size:Number(d.size),filesystem:approval.filesystem,confirm:true,admin_password:approval.admin_password});
+   formatted=true;msg.textContent='Disk formatted. Configuring persistent mount…';
+   await reloadNasHardware();
+   const fresh=eligibleFirstRunDisks().find(item=>item.path===d.path);
+   const volumes=(fresh?.volumes||[]).filter(v=>v.fs===approval.filesystem&&v.uuid&&!v.read_only);
+   if(volumes.length!==1)throw Error('Formatted filesystem was not uniquely detected. Adopt it from Storage; do not format again.');
+   await post('/api/storage',{device:volumes[0].path,admin_password:approval.admin_password});
+   await finish();
+  }catch(error){msg.textContent=(formatted?'The disk was formatted, but the mount needs attention. Do not format again. ':'')+error.message}
+  finally{diskSelect.disabled=false;updateOptions()}
+ };
+ diskSelect.focus();
+}
+
 function openDiskWizard(index){
  const d=disks()[index];if(!d)return;
  const managedIssues=(info.managed_storage_health||[]).filter(item=>item.state!=='mounted');
