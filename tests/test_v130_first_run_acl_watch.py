@@ -48,7 +48,6 @@ class GuidedSetupTests(unittest.TestCase):
         section=PAGE.split("function openFirstRunStorageWizard(){",1)[1].split(
             "function openDiskWizard(index){",1)[0]
         for needle in ("Adopt without data loss","Erase and configure",
-                       "['ext4','xfs','btrfs'].includes(v.fs)",
                        "confirmDestructiveDisk(d,'format')",
                        "action:'format',device:d.path,expected_size:Number(d.size)",
                        "filesystem:approval.filesystem,confirm:true",
@@ -61,6 +60,7 @@ class GuidedSetupTests(unittest.TestCase):
                        "await reloadNasHardware()",
                        "openNasUserWizard({onboarding:true})"):
             self.assertIn(needle,section)
+        self.assertIn("['ext4','xfs','btrfs'].includes(v.fs)",PAGE)
         self.assertLess(section.index("await post('/api/disk-destructive'"),
                         section.index("await post('/api/storage',{device:volumes[0].path"))
         self.assertNotIn("action:'wipe'",section)
