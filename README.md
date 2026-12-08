@@ -2,7 +2,7 @@
 
 **PiNAS** is a lightweight, browser-based network-attached storage (NAS) manager designed primarily for Raspberry Pi hardware, including the Raspberry Pi 3B/3B+. It targets Raspberry Pi OS Lite and related Debian-based Linux systems, with an emphasis on low CPU, memory and disk-I/O overhead.
 
-> **Development candidate: PiNAS v1.3.0.** This release introduces guided first-run disk setup and private SMB share creation, plus a low-overhead ACL inheritance monitor. The currently published GitHub Release remains v1.2.0. Keep independent backups and test disk formatting with disposable hardware before relying on this build.
+> **Development candidate: PiNAS v1.4.0.** This optional-media update builds on the v1.3.0 guided setup candidate and adds a lightweight BBC get_iplayer page for searching and saving TV programmes into the MiniDLNA Movies or Television folders. BBC services can change and downloads may be subject to licence and usage restrictions. The latest published official GitHub Release remains v1.2.0.
 
 ## Features
 
@@ -31,6 +31,13 @@
 ### Sessions
 - Login and first-run administrator setup include a small **Show password / Hide password** eye button inside the password field. It works with keyboard and touch controls, uses both light and dark theme tokens, and does not alter the submitted password or authentication process.
 - Session idle timeouts follow the selected 5/10/15/30/60-minute setting. Automatic polling does not extend sessions; genuine browser activity renews them, and the WebUI returns to the login screen on expiry.
+
+### Optional BBC iPlayer downloads
+- The iPlayer page appears when NAS storage is mounted and offers a **Films** or **TV Shows** destination. These select `pinas-media/Movies` or `pinas-media/Television`, not separate BBC search categories.
+- Search the get_iplayer TV listing cache by title or enter an episode PID. Searches normally index broadcasts within the previous **30 days**, not all available BBC iPlayer content.
+- Install get_iplayer and ffmpeg **on demand** from preconfigured APT sources only; PiNAS will not automatically add unsigned or third-party repositories. The package can also be installed manually following the upstream instructions.
+- Downloads run via a restricted non-login `pinas-iplayer` account, are limited to configured MiniDLNA video folders and are executed in PiNAS's existing background-job system; no constantly running iPlayer service is added.
+- You need appropriate BBC iPlayer **TV Licence coverage**, and using an unofficial downloader may fall outside BBC terms. This add-on does not bypass DRM or geographic controls. See [v1.4.0 release notes](docs/releases/v1.4.0.md) before using it.
 
 ### First-run NAS setup
 - After administrator setup and login, PiNAS automatically offers a guided setup if a safe data disk is detected and no NAS shares or NAS users exist. Existing configured storage skips straight to first-user creation.
