@@ -31,6 +31,9 @@ def expand_modules(target):
     )
     for name,source,allowed in specifications:
         install_privileged_helper(name,source,allowed)
+    # Both initial installs and Web UI --extract-modules upgrades refresh the
+    # event-only ACL watcher without granting its service account sudo access.
+    install_acl_monitor()
     # The hostname listener is a root-owned systemd helper (not in sudoers).
     # Existing GUI installations need the new TLS-aware version as well.
     hostname_helper=Path('/usr/local/libexec/pinas-apply-hostname')
@@ -47,6 +50,66 @@ def expand_modules(target):
         subprocess.run(['systemctl','daemon-reload'],check=True,timeout=20)
         subprocess.run(['systemctl','enable','--now','pinas-hostname.timer'],check=True,timeout=25)
         subprocess.run(['systemctl','start','pinas-hostname.service'],check=True,timeout=25)
+
+
+def install_acl_monitor():
+    """Install a low-priority, no-login account for event-driven ACL inheritance.
+
+    This unit never gains sudo privileges and cannot read PiNAS's administrator
+    password-hash file through its isolated mount namespace.
+    """
+    if subprocess.run(['id','-u','pinas-acl'],capture_output=True).returncode:
+        subprocess.run(['useradd','--system','--no-create-home','--shell',
+                        '/usr/sbin/nologin','pinas-acl'],check=True,timeout=20)
+    Path('/mnt/pinas').mkdir(mode=0o755,parents=True,exist_ok=True)
+    target=Path('/usr/local/libexec/pinas-acl-watch')
+    target.parent.mkdir(mode=0o755,parents=True,exist_ok=True)
+    temp=target.with_name('.pinas-acl-watch-'+secrets.token_hex(6))
+    try:
+        temp.write_text(ACL_WATCHER_HELPER,encoding='utf-8')
+        compile(ACL_WATCHER_HELPER,str(temp),'exec')
+        os.chown(temp,0,0);os.chmod(temp,0o755)
+        os.replace(temp,target)
+    finally:
+        temp.unlink(missing_ok=True)
+    unit=Path('/etc/systemd/system/pinas-acl-watch.service')
+    unit.write_text("""[Unit]
+Description=PiNAS low-overhead share ACL inheritance watcher
+After=local-fs.target
+[Service]
+Type=simple
+User=pinas-acl
+Group=pinas-acl
+ExecStart=/usr/bin/python3 /usr/local/libexec/pinas-acl-watch
+Restart=on-failure
+RestartSec=15
+NoNewPrivileges=true
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_FOWNER
+AmbientCapabilities=CAP_DAC_READ_SEARCH CAP_FOWNER
+ProtectSystem=strict
+ReadWritePaths=/mnt/pinas
+InaccessiblePaths=-/var/lib/pinas/config.json
+ProtectHome=true
+PrivateDevices=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryMax=96M
+CPUQuota=10%
+Nice=15
+IOSchedulingClass=idle
+UMask=0077
+[Install]
+WantedBy=multi-user.target
+""")
+    os.chown(unit,0,0);os.chmod(unit,0o644)
+    subprocess.run(['systemctl','daemon-reload'],check=True,timeout=20)
+    subprocess.run(['systemctl','enable','pinas-acl-watch.service'],check=True,timeout=20)
+    subprocess.run(['systemctl','restart','pinas-acl-watch.service'],check=True,timeout=30)
 
 def install_privileged_helper(name, source, allowed_commands):
     """Install a root-owned helper with a validated, narrowly scoped sudoers rule."""
