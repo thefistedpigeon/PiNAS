@@ -43,7 +43,8 @@ def db_revision():
     except OSError:return None
 
 def managed_accounts():
-    gid=grp.getgrnam('pinas-nas').gr_gid
+    try:gid=grp.getgrnam('pinas-nas').gr_gid
+    except KeyError:return set()
     return {u.pw_name for u in pwd.getpwall()
             if u.pw_gid==gid and u.pw_shell in ('/usr/sbin/nologin','/sbin/nologin')
             and re.fullmatch(r'[a-z_][a-z0-9_-]{2,31}',u.pw_name)}
