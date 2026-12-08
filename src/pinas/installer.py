@@ -115,7 +115,13 @@ WantedBy=multi-user.target
     os.chown(unit,0,0);os.chmod(unit,0o644)
     subprocess.run(['systemctl','daemon-reload'],check=True,timeout=20)
     subprocess.run(['systemctl','enable','pinas-acl-watch.service'],check=True,timeout=20)
-    subprocess.run(['systemctl','restart','pinas-acl-watch.service'],check=True,timeout=30)
+    # ACL default inheritance works without the optional watcher. A service
+    # startup failure must not make a PiNAS upgrade or first install unusable.
+    result=subprocess.run(['systemctl','restart','pinas-acl-watch.service'],
+                          capture_output=True,text=True,timeout=30)
+    if result.returncode:
+        print('Warning: PiNAS ACL watcher did not start; use Repair Access for '
+              'externally moved content. '+result.stderr.strip()[-180:],file=sys.stderr)
 
 def install_privileged_helper(name, source, allowed_commands):
     """Install a root-owned helper with a validated, narrowly scoped sudoers rule."""
