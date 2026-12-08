@@ -61,6 +61,12 @@ def install_acl_monitor():
     if subprocess.run(['id','-u','pinas-acl'],capture_output=True).returncode:
         subprocess.run(['useradd','--system','--user-group','--no-create-home','--shell',
                         '/usr/sbin/nologin','pinas-acl'],check=True,timeout=20)
+    import pwd,grp
+    record=pwd.getpwnam('pinas-acl')
+    group=grp.getgrnam('pinas-acl')
+    if (record.pw_uid==0 or record.pw_uid>=1000 or record.pw_gid!=group.gr_gid
+        or record.pw_shell not in ('/usr/sbin/nologin','/sbin/nologin')):
+        raise RuntimeError('Refusing to grant capabilities to an unexpected pinas-acl account')
     Path('/mnt/pinas').mkdir(mode=0o755,parents=True,exist_ok=True)
     target=Path('/usr/local/libexec/pinas-acl-watch')
     target.parent.mkdir(mode=0o755,parents=True,exist_ok=True)
